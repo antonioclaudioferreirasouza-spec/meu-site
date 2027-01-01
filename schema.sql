@@ -1,0 +1,13 @@
+create table public.profiles (id uuid primary key references auth.users(id) on delete cascade,name text not null check(char_length(name) between 1 and 80),age int not null check(age between 18 and 120),city text not null,bio text not null default '');
+create table public.messages (id bigint generated always as identity primary key,sender_id uuid not null references public.profiles(id),recipient_id uuid not null references public.profiles(id),body text not null check(char_length(trim(body)) between 1 and 2000),created_at timestamptz not null default now(),check(sender_id<>recipient_id));
+alter table public.profiles enable row level security;
+alter table public.messages enable row level security;
+create policy "adult users view profiles" on public.profiles for select to authenticated using (true);
+create policy "own profile insert" on public.profiles for insert to authenticated with check(id=(select auth.uid()) and age>=18);
+create policy "own profile update" on public.profiles for update to authenticated using(id=(select auth.uid())) with check(id=(select auth.uid()) and age>=18);
+create policy "participants read messages" on public.messages for select to authenticated using ((select auth.uid()) in (sender_id,recipient_id));
+create policy "sender sends messages" on public.messages for insert to authenticated with check(sender_id=(select auth.uid()) and exists(select 1 from public.profiles p where p.id=sender_id and p.age>=18) and exists(select 1 from public.profiles p where p.id=recipient_id and p.age>=18));
+grant select,insert,update on public.profiles to authenticated;
+grant select,insert on public.messages to authenticated;
+grant usage,select on sequence public.messages_id_seq to authenticated;
+alter publication supabase_realtime add table public.messages;
